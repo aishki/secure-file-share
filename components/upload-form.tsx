@@ -12,10 +12,13 @@ import {
   calculateChecksum,
   importRSAPublicKeyFromPEM,
 } from "@/lib/crypto";
+import {
+  MAX_FILE_SIZE,
+  MAX_FILE_SIZE_MB,
+  cleanUpUpload,
+  uploadCiphertext,
+} from "@/lib/file-storage";
 import { Upload, AlertCircle, CheckCircle, Info } from "lucide-react";
-
-// Must match the encrypted-files bucket limit (see supabase/migrations).
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
 
 const sanitizeFilename = (
   filename: string
@@ -68,7 +71,7 @@ export default function UploadForm({
         setFile(null);
         setSanitizeInfo("");
         setSuccess("");
-        setError("File is too large. Maximum size is 100 MB.");
+        setError(`File is too large. Maximum size is ${MAX_FILE_SIZE_MB} MB.`);
         e.target.value = "";
         return;
       }
@@ -126,15 +129,11 @@ export default function UploadForm({
       const encryptedAESKey = await encryptAESKeyWithRSA(aesKey, rsaPublicKey);
 
       const { sanitized: sanitizedName } = sanitizeFilename(file.name);
-      const storagePath = `${user.id}/${Date.now()}-${sanitizedName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("encrypted-files")
-        .upload(storagePath, new Blob([encrypted]), {
-          contentType: "application/octet-stream",
-        });
-
-      if (uploadError) throw uploadError;
+      const storagePath = await uploadCiphertext(
+        encrypted,
+        user.id,
+        sanitizedName
+      );
 
       // Store metadata
       const { error: metadataError } = await supabase
@@ -150,7 +149,11 @@ export default function UploadForm({
           checksum,
         });
 
-      if (metadataError) throw metadataError;
+      if (metadataError) {
+        // Don't leave an object behind that no file record points to.
+        await cleanUpUpload(storagePath);
+        throw metadataError;
+      }
       // The audit entry is written by a database trigger.
 
       setSuccess(
@@ -185,7 +188,7 @@ export default function UploadForm({
           <p className="text-muted-foreground text-sm mt-1 truncate">
             {file
               ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
-              : "Any file type, up to 100 MB"}
+              : `Any file type, up to ${MAX_FILE_SIZE_MB} MB`}
           </p>
           <input
             ref={fileInputRef}

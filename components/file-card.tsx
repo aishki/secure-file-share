@@ -6,6 +6,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { Download, Share2, Trash2, Lock, AlertCircle } from "lucide-react";
 import "@/lib/crypto";
 import { useAuth } from "@/lib/auth-context";
+import { downloadCiphertext } from "@/lib/file-storage";
 
 export default function FileCard({
   file,
@@ -39,11 +40,7 @@ export default function FileCard({
       const { decryptAESKeyWithRSA } = await import("@/lib/crypto");
       const supabase = getSupabaseClient();
 
-      const { data: fileData, error: downloadError } = await supabase.storage
-        .from("encrypted-files")
-        .download(file.storage_path);
-
-      if (downloadError) throw downloadError;
+      const ciphertext = await downloadCiphertext(file.storage_path);
 
       if (!privateKeyDecrypted) {
         throw new Error("Private key not available. Please sign in again.");
@@ -67,7 +64,7 @@ export default function FileCard({
           .map((c) => c.charCodeAt(0))
       );
       const decrypted = await decryptFile(
-        await fileData.arrayBuffer(),
+        ciphertext,
         aesKey,
         iv
       );

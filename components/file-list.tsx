@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
+import { deleteCiphertext } from "@/lib/file-storage";
 import FileCard from "./file-card";
 import ShareModal from "./share-modal";
 
@@ -49,11 +50,7 @@ export default function FileList({
       }
 
       // Delete from storage
-      const { error: storageError } = await supabase.storage
-        .from("encrypted-files")
-        .remove([fileData.storage_path]);
-
-      if (storageError) throw storageError;
+      await deleteCiphertext(fileData.storage_path);
 
       // Delete metadata
       const { error: deleteError } = await supabase
